@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.social_media_url     = 'https://www.twitter.com/uxcam'
   s.documentation_url    = 'https://developer.uxcam.com/docs'
 
-  s.platform             = :ios, 12.0
+  s.platform             = :ios, 15.0
 
   # UXCam 3.9.0 is already published on CocoaPods with this immutable source.
   # Release staging switches future versions to the new Release asset URL.

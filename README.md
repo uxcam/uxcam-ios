@@ -6,7 +6,7 @@ asset, so this repository stays small and fast to clone.
 
 ## Requirements
 
-- iOS 12.0 or later
+- iOS 15.0 or later
 - Xcode 13 or newer for Swift Package Manager
 
 ## Installation
