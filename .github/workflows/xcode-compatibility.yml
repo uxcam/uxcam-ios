@@ -1,0 +1,135 @@
+name: Xcode compatibility
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/xcode-compatibility.yml"
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Published UXCam versions to build against, as a JSON array
+        required: true
+        default: '["3.12.0", "3.13.0"]'
+
+permissions: {}
+
+concurrency:
+  group: xcode-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  consumer:
+    name: UXCam ${{ matrix.sdk }} on Xcode ${{ matrix.toolchain.xcode }}
+    runs-on: ${{ matrix.toolchain.runner }}
+    timeout-minutes: 30
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(inputs.versions || '["3.12.0", "3.13.0"]') }}
+        toolchain:
+          - { xcode: "16.0", runner: macos-15, app: Xcode_16.app }
+          - { xcode: "16.1", runner: macos-15, app: Xcode_16.1.app }
+          - { xcode: "16.2", runner: macos-15, app: Xcode_16.2.app }
+          - { xcode: "16.3", runner: macos-15, app: Xcode_16.3.app }
+          - { xcode: "16.4", runner: macos-15, app: Xcode_16.4.app }
+          - { xcode: "26.0.1", runner: macos-26, app: Xcode_26.0.1.app }
+          - { xcode: "26.1.1", runner: macos-26, app: Xcode_26.1.1.app }
+          - { xcode: "26.2", runner: macos-26, app: Xcode_26.2.app }
+          - { xcode: "26.3", runner: macos-26, app: Xcode_26.3.app }
+          - { xcode: "26.4.1", runner: macos-26, app: Xcode_26.4.1.app }
+          - { xcode: "26.5", runner: macos-26, app: Xcode_26.5.app }
+          - { xcode: "26.6", runner: macos-26, app: Xcode_26.6.app }
+          - { xcode: "27.0", runner: xcode-27, app: Xcode_27.app }
+          - { xcode: "27.1", runner: xcode-27, app: Xcode_27.1.app }
+          - { xcode: "27.2", runner: xcode-27, app: Xcode_27.2.app }
+    env:
+      DEVELOPER_DIR: /Applications/${{ matrix.toolchain.app }}/Contents/Developer
+      SDK_VERSION: ${{ matrix.sdk }}
+    steps:
+      - name: Show the toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Write the consumer package
+        run: |
+          if ! printf '%s' "$SDK_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Invalid UXCam version '$SDK_VERSION'"
+            exit 1
+          fi
+          mkdir -p consumer/Sources/SwiftConsumer consumer/Sources/ObjCConsumer
+          cat > consumer/Package.swift <<EOF
+          // swift-tools-version:5.5
+          import PackageDescription
+
+          let package = Package(
+              name: "XcodeCompatibilityConsumer",
+              platforms: [.iOS(.v15)],
+              dependencies: [
+                  .package(name: "UXCam", url: "https://github.com/uxcam/uxcam-ios", .exact("$SDK_VERSION"))
+              ],
+              targets: [
+                  .executableTarget(
+                      name: "SwiftConsumer",
+                      dependencies: [.product(name: "UXCam", package: "UXCam")]
+                  ),
+                  .executableTarget(
+                      name: "ObjCConsumer",
+                      dependencies: [.product(name: "UXCam", package: "UXCam")]
+                  )
+              ]
+          )
+          EOF
+          cat > consumer/Sources/SwiftConsumer/main.swift <<'EOF'
+          import UIKit
+          import UXCam
+
+          @MainActor
+          final class Recording {
+              func start() {
+                  let configuration = UXCamConfiguration(appKey: "xcode-compatibility")
+                  UXCam.start(with: configuration) { _ in }
+                  UXCam.logEvent("xcode-compatibility")
+              }
+          }
+
+          print("UXCam Swift consumer built")
+          EOF
+          cat > consumer/Sources/ObjCConsumer/main.m <<'EOF'
+          #import <UIKit/UIKit.h>
+          #import <UXCam/UXCam.h>
+
+          int main(int argc, char *argv[]) {
+              @autoreleasepool {
+                  UXCamConfiguration *configuration = [[UXCamConfiguration alloc] initWithAppKey:@"xcode-compatibility"];
+                  [UXCam startWithConfiguration:configuration];
+                  [UXCam logEvent:@"xcode-compatibility"];
+              }
+              return 0;
+          }
+          EOF
+
+      - name: Resolve UXCam from the published release
+        working-directory: consumer
+        run: xcodebuild -resolvePackageDependencies -scheme SwiftConsumer -derivedDataPath ../DerivedData
+
+      - name: Build the Swift consumer for the simulator
+        if: ${{ !cancelled() }}
+        working-directory: consumer
+        run: xcodebuild -quiet -scheme SwiftConsumer -destination 'generic/platform=iOS Simulator' -derivedDataPath ../DerivedData CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build the Swift consumer for a device
+        if: ${{ !cancelled() }}
+        working-directory: consumer
+        run: xcodebuild -quiet -scheme SwiftConsumer -destination 'generic/platform=iOS' -derivedDataPath ../DerivedData CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build the Objective-C consumer for the simulator
+        if: ${{ !cancelled() }}
+        working-directory: consumer
+        run: xcodebuild -quiet -scheme ObjCConsumer -destination 'generic/platform=iOS Simulator' -derivedDataPath ../DerivedData CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build the Objective-C consumer for a device
+        if: ${{ !cancelled() }}
+        working-directory: consumer
+        run: xcodebuild -quiet -scheme ObjCConsumer -destination 'generic/platform=iOS' -derivedDataPath ../DerivedData CODE_SIGNING_ALLOWED=NO build
