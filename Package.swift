@@ -1,8 +1,8 @@
 // swift-tools-version:5.5
 import PackageDescription
 
-let version = "3.13.1"
-let checksum = "051ce923c8bcbcca3d001763d1f2872ec12d1513bc53442d2344f26efa267500"
+let version = "3.13.2"
+let checksum = "4afd6726c8f3133859f10c8a06f579bf8deb0caaf597c550f0d22fc21787e0e8"
 
 let package = Package(
     name: "UXCam",
